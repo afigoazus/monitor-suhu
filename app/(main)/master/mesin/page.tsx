@@ -10,11 +10,18 @@ import { Column } from 'primereact/column';
 import { Dialog } from 'primereact/dialog';
 import { InputText } from 'primereact/inputtext';
 import { InputNumber } from 'primereact/inputnumber';
+import { ConfirmPopup, confirmPopup } from 'primereact/confirmpopup';
 
 const MesinPage = () => {
     const [dialog, setDialog] = useState<'add' | 'edit' | 'delete' | null>(null);
+
+    const [addDialog, setAddDialog] = useState<boolean>(false);
+    const [editDialog, setEditDialog] = useState<boolean>(false);
+    const [deleteDialog, setDeleteDialog] = useState<boolean>(false);
+
     const [mesin, setMesin] = useState<Mesin[]>([]);
     const [isLoading, setIsLoading] = useState<boolean>(false);
+
     const [selectedMesin, setSelectedMesin] = useState<Mesin | null>(null);
 
     const fetchMesin = async () => {
@@ -50,7 +57,7 @@ const MesinPage = () => {
             <h3 className="text-xl font-semibold">Master Mesin</h3>
 
             <div className="flex justify-content-end my-3">
-                <Button label="Tambah Mesin" icon="pi pi-plus" onClick={() => console.log('Tambah')} />
+                <Button label="Tambah Mesin" icon="pi pi-plus" onClick={() => setAddDialog(true)} />
             </div>
 
             {/*
@@ -78,14 +85,58 @@ const MesinPage = () => {
                     header="Aksi"
                     body={(row: Mesin) => (
                         <div className="flex gap-2">
-                            <Button icon="pi pi-pencil text-sm" size="small" severity="warning" onClick={() => console.log('Edit')} />
-                            <Button icon="pi pi-trash text-sm" size="small" severity="danger" onClick={() => console.log('Delete')} />
+                            <Button icon="pi pi-pencil text-sm" size="small" severity="warning" onClick={() => setEditDialog(true)} />
+                            <Button icon="pi pi-trash text-sm" size="small" severity="danger" onClick={() => setDeleteDialog(true)} />
                         </div>
                     )}
                     style={{ width: '150px' }}
                 />
             </DataTable>
-            <Dialog visible={dialog === 'add'}>
+
+            <Dialog visible={deleteDialog} onHide={() => setDeleteDialog(false)}>
+                <div className="flex flex-col gap-4">
+                    <p>
+                        Yakin ingin menghapus mesin <strong></strong>?
+                    </p>
+                    <div className="flex justify-end gap-2">
+                        <Button label="Batal" onClick={() => setDeleteDialog(false)} />
+                        <Button
+                            label="Hapus"
+                            icon="pi pi-trash"
+                            severity="danger"
+                            onClick={async () => {
+                                await fetch(`/api/mesin/`, { method: 'DELETE' });
+                            }}
+                        />
+                    </div>
+                </div>
+            </Dialog>
+
+            <Dialog visible={editDialog} onHide={() => setEditDialog(false)}>
+                <form>
+                    <div className="mb-3">
+                        <label htmlFor="kode-mesin">Kode Mesin</label>
+                        <InputText type="text" className="w-full mt-3" placeholder="Kode Mesin" />
+                    </div>
+                    <div className="mb-3">
+                        <label htmlFor="nama-mesin">Nama Mesin</label>
+                        <InputText type="text" className="w-full mt-3" placeholder="Nama Mesin" />
+                    </div>
+                    <div className="mb-3">
+                        <label htmlFor="suhu-maksiaml">Suhu Maksimal Mesin</label>
+                        <div className="p-inputgroup mt-3">
+                            <InputNumber type="text" placeholder="Suhu Maksimal Mesin" useGrouping={false} />
+                            <span className="p-inputgroup-addon">°C</span>
+                        </div>
+                    </div>
+
+                    <div className="flex justify-content-end">
+                        <Button label="Submit" severity="success" icon="pi pi-save" />
+                    </div>
+                </form>
+            </Dialog>
+
+            <Dialog visible={addDialog} onHide={() => setAddDialog(false)}>
                 <form>
                     <div className="mb-3">
                         <label htmlFor="kode-mesin">Kode Mesin</label>
