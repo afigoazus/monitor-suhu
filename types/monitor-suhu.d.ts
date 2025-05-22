@@ -1,5 +1,6 @@
 export interface MonitorSuhu {
     id: string;
-    tamggal_input: Date;
+    tanggal_input: Date;
+    waktu_input: Date;
     suhu: number;
 }

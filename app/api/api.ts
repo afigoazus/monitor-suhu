@@ -1,7 +1,7 @@
 export const API_URL = process.env.API_URL;
 
 export const API_ENDPOINTS = {
-    GETALLUSERS: `${API_URL}/users`,
+    GETALLUSERS: `${API_URL}/user`,
 
     GETALLMESIN: `${API_URL}/master-mesin`,
     GETMESINBYID: (id: string) => `${API_URL}/master-mesin/${id}`,
