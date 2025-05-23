@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from 'primereact/button';
 import { Mesin } from '@/types/mesin';
 import { DataTable } from 'primereact/datatable';
@@ -8,31 +8,81 @@ import { Column } from 'primereact/column';
 import { Dialog } from 'primereact/dialog';
 import { InputText } from 'primereact/inputtext';
 import { InputNumber } from 'primereact/inputnumber';
+import MesinDialogForm from '@/app/(main)/master/mesin/components/MesinDialogForm';
+import { ConfirmDialog, confirmDialog } from 'primereact/confirmdialog';
+import ToastNotifier, { ToastNotifierHandle } from '@/app/components/ToastNotifier';
 
 const MesinPage = () => {
+    const toastRef = useRef<ToastNotifierHandle>(null);
     const [addDialog, setAddDialog] = useState<boolean>(false);
     const [editDialog, setEditDialog] = useState<boolean>(false);
     const [deleteDialog, setDeleteDialog] = useState<boolean>(false);
 
     const [mesin, setMesin] = useState<Mesin[]>([]);
     const [isLoading, setIsLoading] = useState<boolean>(false);
-
-    const [input, setInput] = useState<Mesin | object>({});
-
     const [selectedMesin, setSelectedMesin] = useState<Mesin | null>(null);
+    const [dialogMode, setDialogMode] = useState<'add' | 'edit' | null>(null);
+
+    // const [input, setInput] = useState<Mesin | object>({});
 
     const fetchMesin = async () => {
         setIsLoading(true);
         try {
             const res = await fetch('/api/mesin');
             const json = await res.json();
+            const body = json.data;
 
-            setMesin(json.data.master_mesin);
+            if (body.status === '00') {
+                toastRef.current?.showToast(body.status, body.message);
+                setMesin(json.data.master_mesin);
+            } else {
+                toastRef.current?.showToast(body.status, body.message);
+            }
         } catch (err) {
             console.error(`Failed to fetch: ${err}`);
         } finally {
             setIsLoading(false);
         }
+    };
+
+    const handleSubmit = async (data: Mesin) => {
+        let updated: Mesin;
+
+        if (dialogMode === 'add') {
+            const res = await fetch('/api/mesin', {
+                method: 'POST',
+                body: JSON.stringify(data)
+            });
+            const json = await res.json();
+            const body = json.data;
+
+            if (body.status === '00') {
+                toastRef.current?.showToast(body.status, body.message);
+                updated = body.master_mesin;
+                setMesin((prev) => [...prev, updated]);
+            } else {
+                toastRef.current?.showToast(body.status, body.message);
+            }
+        } else if (dialogMode === 'edit' && selectedMesin) {
+            const res = await fetch(`/api/mesin/${selectedMesin.id}`, {
+                method: 'PUT',
+                body: JSON.stringify(data)
+            });
+            const json = await res.json();
+            const body = json.data;
+
+            if (body.status === '00') {
+                toastRef.current?.showToast(body.status, body.message);
+                updated = body.master_mesin;
+                setMesin((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+            } else {
+                toastRef.current?.showToast(body.status, body.message);
+            }
+        }
+
+        setDialogMode(null);
+        setSelectedMesin(null);
+        // fetchMesin();
     };
 
     const add = async (e: React.FormEvent) => {
@@ -49,7 +99,15 @@ const MesinPage = () => {
             <h3 className="text-xl font-semibold">Master Mesin</h3>
 
             <div className="flex justify-content-end my-3">
-                <Button label="Tambah Mesin" icon="pi pi-plus" onClick={() => setAddDialog(true)} />
+                <Button
+                    label="Tambah Mesin"
+                    icon="pi pi-plus"
+                    onClick={() => {
+                        // setAddDialog(true)
+                        setDialogMode('add');
+                        setSelectedMesin(null);
+                    }}
+                />
             </div>
 
             <DataTable size="small" className="text-sm" value={mesin} paginator rows={10} loading={isLoading} scrollable>
@@ -66,7 +124,8 @@ const MesinPage = () => {
                                 severity="warning"
                                 onClick={() => {
                                     setSelectedMesin(row);
-                                    setEditDialog(true);
+                                    setDialogMode('edit');
+                                    // setEditDialog(true);
                                 }}
                             />
                             <Button
@@ -74,8 +133,32 @@ const MesinPage = () => {
                                 size="small"
                                 severity="danger"
                                 onClick={() => {
-                                    setSelectedMesin(row);
-                                    setDeleteDialog(true);
+                                    // setSelectedMesin(row);
+                                    // setDialogMode('add');
+                                    // setDeleteDialog(true);
+                                    confirmDialog({
+                                        message: `Yakin ingin menghapus mesin "${row.nama_mesin}" (${row.kode_mesin})?`,
+                                        header: 'Konfirmasi Hapus',
+                                        icon: 'pi pi-exclamation-triangle',
+                                        acceptLabel: 'Hapus',
+                                        rejectLabel: 'Batal',
+                                        acceptClassName: 'p-button-danger',
+                                        accept: async () => {
+                                            try {
+                                                console.log(row.id);
+                                                const res = await fetch(`/api/mesin/${row.id}`, {
+                                                    method: 'DELETE'
+                                                });
+
+                                                if (!res.ok) throw new Error('Gagal menghapus mesin');
+
+                                                setMesin((prev) => prev.filter((item) => item.id !== row.id));
+                                            } catch (err) {
+                                                console.error(err);
+                                                // optional: show toast error
+                                            }
+                                        }
+                                    });
                                 }}
                             />
                         </div>
@@ -83,6 +166,8 @@ const MesinPage = () => {
                     style={{ width: '150px' }}
                 />
             </DataTable>
+
+            <ConfirmDialog />
 
             <Dialog
                 header={`Hapus Data ${selectedMesin?.kode_mesin}`}
@@ -134,6 +219,17 @@ const MesinPage = () => {
                 </form>
             </Dialog>
 
+            <MesinDialogForm
+                visible={dialogMode !== null}
+                mode={dialogMode}
+                initialData={selectedMesin}
+                onHide={() => {
+                    setDialogMode(null);
+                    setSelectedMesin(null);
+                }}
+                onSubmit={handleSubmit}
+            />
+
             <Dialog header="Tambah Data Master Mesin" visible={addDialog} onHide={() => setAddDialog(false)}>
                 <form>
                     <div className="mb-3">
@@ -157,6 +253,8 @@ const MesinPage = () => {
                     </div>
                 </form>
             </Dialog>
+
+            <ToastNotifier ref={toastRef} />
         </div>
     );
 };

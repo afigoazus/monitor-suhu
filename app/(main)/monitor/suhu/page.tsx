@@ -1,24 +1,26 @@
 'use client';
 
+import SuhuDialogForm from '@/app/(main)/monitor/suhu/components/SuhuDialogForm';
 import { Mesin } from '@/types/mesin';
 import { MonitorSuhu } from '@/types/monitor-suhu';
 import { Button } from 'primereact/button';
-import { Calendar } from 'primereact/calendar';
 import { Column } from 'primereact/column';
+import { ConfirmDialog, confirmDialog } from 'primereact/confirmdialog';
 import { DataTable } from 'primereact/datatable';
 import { Dialog } from 'primereact/dialog';
-import { Dropdown } from 'primereact/dropdown';
-import { InputNumber } from 'primereact/inputnumber';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { formatISODate } from '@/utils/format-iso-date';
+import { FileUpload } from 'primereact/fileupload';
+import ToastNotifier, { ToastNotifierHandle } from '@/app/components/ToastNotifier';
 
 const SuhuPage = () => {
-    const [addDialog, setAddDialog] = useState<boolean>(false);
-    const [editDialog, setEditDialog] = useState<boolean>(false);
-    const [deleteDialog, setDeleteDialog] = useState<boolean>(false);
-
+    const toastRef = useRef<ToastNotifierHandle>(null);
     const [isLoading, setIsLoading] = useState<boolean>(false);
     const [monitorSuhu, setMonitorSuhu] = useState<MonitorSuhu[]>([]);
     const [mesin, setMesin] = useState<Mesin[]>([]);
+    const [selectedMonitorSuhu, setSelectedMonitorSuhu] = useState<MonitorSuhu | null>(null);
+    const [dialogMode, setDialogMode] = useState<'add' | 'edit' | null>(null);
+    const [fileUploadDialog, setFileUploadDialog] = useState<boolean>(false);
 
     const fetchMasterMesin = async () => {
         setIsLoading(true);
@@ -52,6 +54,32 @@ const SuhuPage = () => {
         }
     };
 
+    const handleSubmit = async (data: MonitorSuhu) => {
+        let updated: MonitorSuhu;
+
+        if (dialogMode === 'add') {
+            const res = await fetch('/api/monitor-suhu', {
+                method: 'POST',
+                body: JSON.stringify(data)
+            });
+            const json = await res.json();
+            updated = json.data.monitor_suhu;
+            setMonitorSuhu((prev) => [...prev, updated]);
+        } else if (dialogMode === 'edit' && selectedMonitorSuhu) {
+            const res = await fetch(`/api/monitor-suhu/${selectedMonitorSuhu.id}`, {
+                method: 'PUT',
+                body: JSON.stringify(data)
+            });
+            const json = await res.json();
+            updated = json.data.monitor_suhu;
+            console.log(updated);
+            setMonitorSuhu((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+        }
+
+        setDialogMode(null);
+        setSelectedMonitorSuhu(null);
+    };
+
     useEffect(() => {
         fetchMonitorSuhu();
         fetchMasterMesin();
@@ -60,35 +88,32 @@ const SuhuPage = () => {
     return (
         <div className="card">
             <h3 className="text-xl font-semibold">Update Suhu Mesin</h3>
-
-            <div className="flex justify-content-end my-3">
-                <Button label="Tambah Data" icon="pi pi-plus" onClick={() => setAddDialog(true)} />
+            <div className="flex justify-content-end gap-3 my-3">
+                <Button className="text-sm" label="Import excel" icon="pi pi-file" onClick={() => setFileUploadDialog(true)} size="small" />
+                <Button
+                    className="text-sm"
+                    label="Tambah Data"
+                    icon="pi pi-plus"
+                    onClick={() => {
+                        // setAddDialog(true)
+                        setDialogMode('add');
+                        setSelectedMonitorSuhu(null);
+                    }}
+                    size="small"
+                />
             </div>
-
             <DataTable size="small" className="text-sm" value={monitorSuhu} paginator rows={10} loading={isLoading} scrollable>
                 <Column field="kode_mesin" header="Kode Mesin" filter />
                 <Column
                     field="tanggal_input"
                     header="Tanggal Input"
                     body={(row) => {
-                        const [day, month, year] = row.tanggal_input.split(' ')[0].split('-');
-                        // const dateObj = new Date(year, month - 1, day);
-
-                        return `${day}-${month}-${year}`;
+                        // `${new Date(row.tanggal_input)}`
+                        return formatISODate(row.tanggal_input);
                     }}
                     sortable
                 />
-                <Column
-                    field="waktu_input"
-                    header="Waktu Input"
-                    body={(row) => {
-                        const [hours, minutes] = row.tanggal_input.split(' ')[1].split(':');
-
-                        return `${hours}:${minutes}`;
-                    }}
-                    sortable
-                />
-                <Column field="suhu" header="Keterangan Suhu" body={(row) => `${row.suhu}°C`} />
+                <Column field="keterangan_suhu" header="Keterangan Suhu" body={(row) => `${row.keterangan_suhu}°C`} />
 
                 <Column
                     header="Aksi"
@@ -99,7 +124,9 @@ const SuhuPage = () => {
                                 size="small"
                                 severity="warning"
                                 onClick={() => {
-                                    setEditDialog(true);
+                                    // setEditDialog(true);
+                                    setSelectedMonitorSuhu(row);
+                                    setDialogMode('edit');
                                 }}
                             />
                             <Button
@@ -107,7 +134,27 @@ const SuhuPage = () => {
                                 size="small"
                                 severity="danger"
                                 onClick={() => {
-                                    setDeleteDialog(true);
+                                    // setDeleteDialog(true);
+                                    confirmDialog({
+                                        message: `Yakin ingin menghapus data ${row.id_mesin}`,
+                                        header: 'Konfirmasi Hapus',
+                                        acceptLabel: 'Hapus',
+                                        rejectLabel: 'Batal',
+                                        acceptClassName: 'p-button-danger',
+                                        accept: async () => {
+                                            try {
+                                                const res = await fetch(`/api/monitor-suhu/${row.id}`, {
+                                                    method: 'DELETE'
+                                                });
+
+                                                if (!res.ok) throw new Error('Gagal menghapus data monitor suhu');
+
+                                                setMonitorSuhu((prev) => prev.filter((item) => item.id !== row.id));
+                                            } catch (err) {
+                                                console.error((err as Error).message);
+                                            }
+                                        }
+                                    });
                                 }}
                             />
                         </div>
@@ -115,38 +162,55 @@ const SuhuPage = () => {
                     style={{ width: '150px' }}
                 />
             </DataTable>
+            <ConfirmDialog />
+            <SuhuDialogForm
+                visible={dialogMode !== null}
+                mode={dialogMode}
+                initialData={selectedMonitorSuhu}
+                mesin={mesin}
+                onHide={() => {
+                    setDialogMode(null);
+                    setSelectedMonitorSuhu(null);
+                }}
+                onSubmit={handleSubmit}
+            />
+            <Dialog style={{ minWidth: '70vw' }} header="Import Data" visible={fileUploadDialog} onHide={() => setFileUploadDialog(false)}>
+                <FileUpload
+                    name="file"
+                    url="/api/monitor-suhu/import"
+                    accept="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                    chooseLabel="Upload Excel"
+                    customUpload
+                    uploadHandler={async (event) => {
+                        const file = event.files[0];
+                        const formData = new FormData();
+                        formData.append('file', file);
 
-            <Dialog style={{ minWidth: '50vw' }} header="Tambah Data Suhu Baru" visible={addDialog} onHide={() => setAddDialog(false)}>
-                <form>
-                    <div className="mb-3">
-                        <label htmlFor="kode-mesin">Kode Mesin</label>
-                        <Dropdown className="w-full mt-3" options={mesin} optionLabel="kode_mesin" optionValue="id" placeholder="Kode Mesin" filter />
-                    </div>
+                        try {
+                            const res = await fetch('/api/monitor-suhu/import', {
+                                method: 'POST',
+                                body: formData
+                            });
 
-                    <div className="mb-3 grid">
-                        <div className="col-12 md:col-6">
-                            <label htmlFor="tanggal_input">Tanggal Input</label>
-                            <Calendar className="w-full mt-3" placeholder="Tanggal Input" />
-                        </div>
-                        <div className="col-12 md:col-6">
-                            <label htmlFor="waktu_input">Waktu Input</label>
-                            <Calendar className="w-full mt-3" placeholder="Wakut Input" showTime timeOnly hourFormat="24" />
-                        </div>
-                    </div>
+                            const json = await res.json();
+                            if (!res.ok) {
+                                throw new Error(json.message || 'Import failed');
+                            }
 
-                    <div className="mb-3">
-                        <label htmlFor="suhu-maksiaml">Suhu Mesin</label>
-                        <div className="p-inputgroup mt-3">
-                            <InputNumber placeholder="Suhu Mesin" useGrouping={false} />
-                            <span className="p-inputgroup-addon">°C</span>
-                        </div>
-                    </div>
-
-                    <div className="flex justify-content-end">
-                        <Button label="Simpan" icon="pi pi-save" severity="success" />
-                    </div>
-                </form>
+                            if (json.data.status === '00') {
+                                toastRef.current?.showToast(json.data.status, json.data.message);
+                                await fetchMonitorSuhu();
+                                setFileUploadDialog(false);
+                            } else {
+                                toastRef.current?.showToast(json.data.status, json.data.message);
+                            }
+                        } catch (err) {
+                            console.error(`Import Error: ${(err as Error).message}`);
+                        }
+                    }}
+                />
             </Dialog>
+            <ToastNotifier />;
         </div>
     );
 };

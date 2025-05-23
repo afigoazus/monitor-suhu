@@ -2,7 +2,7 @@ import { Axios } from '@/utils/axios';
 import { API_ENDPOINTS } from '@/app/api/api';
 import { NextRequest, NextResponse } from 'next/server';
 
-export const GET = async ({ params }: { params: { id: string } }) => {
+export const GET = async ({ params }: { params: { id: number } }) => {
     try {
         const response = await Axios.get(API_ENDPOINTS.GETMESINBYID(params.id));
 
@@ -12,7 +12,7 @@ export const GET = async ({ params }: { params: { id: string } }) => {
     }
 };
 
-export const PUT = async (request: NextRequest, { params }: { params: { id: string } }) => {
+export const PUT = async (request: NextRequest, { params }: { params: { id: number } }) => {
     try {
         const body = await request.json();
         const response = await Axios.put(API_ENDPOINTS.EDITMESIN(params.id), body);
@@ -23,8 +23,9 @@ export const PUT = async (request: NextRequest, { params }: { params: { id: stri
     }
 };
 
-export const DELETE = async ({ params }: { params: { id: string } }) => {
+export const DELETE = async ({ params }: { params: { id: number } }) => {
     try {
+        // console.log(params.id);
         const response = await Axios.delete(API_ENDPOINTS.DELETEMESIN(params.id));
 
         return NextResponse.json({ data: response.data });
